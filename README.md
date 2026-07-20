@@ -111,6 +111,15 @@ Vectors are sourced from `argentum-core/examples/conformance/action-ref-v1-basel
 See [`vectors/action-ref-v1-jcs-sha256.json`](./vectors/action-ref-v1-jcs-sha256.json) for the
 exact frozen set.
 
+## Portable conformance manifest
+
+[`manifest/`](./manifest/) packages the same frozen vectors (plus the full 9-vector negative
+set, not just the 4 curated for the Action) as one-file-per-vector + `MANIFEST.json` +
+a stdlib-only `verify.py` — no GitHub Actions runtime required, runnable from any language that
+implements the three rules in [`manifest/README.md`](./manifest/README.md). Same shape as
+[jsuich/x402-action-receipt](https://github.com/jsuich/x402-action-receipt)'s conformance set,
+built in reciprocity after running theirs (36/36 PASS, verified independently).
+
 ## License
 
 MIT.
