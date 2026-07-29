@@ -122,4 +122,4 @@ built in reciprocity after running theirs (36/36 PASS, verified independently).
 
 ## License
 
-MIT.
+Apache-2.0. Relicensed from MIT on 2026-07-29 (single-contributor, 0 forks — see commit for details).
