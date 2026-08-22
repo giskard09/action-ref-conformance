@@ -4,9 +4,9 @@
 
 Not line coverage. Each mutant flips one real domain failure the spec affirms
 (case-sensitivity of hex digests, positive vs negative vector logic, exit-code
-handling) into the grader itself, then runs the exact suite tests.yml runs
-(own-implementation, agentoracle-v1-implementation, broken-implementation-must-fail)
-plus a verify-vendored smoke check that tests.yml does NOT currently cover.
+handling) into the grader itself, then runs the exact suite tests.yml runs — all
+7 jobs (own/agentoracle/uppercase-hex implementations, broken-implementation and
+crash-after-print must-fail, vendored-fixtures good and drifted-must-fail).
 
 KILLED  = some job in the suite now fails/behaves differently -> mutant caught.
 SURVIVED = suite stays green -> the suite has a blind spot at that line.
@@ -106,36 +106,37 @@ def run_broken_job(run_py):
     return code != 0  # True = job assertion holds (broken correctly caught)
 
 
-def run_vendored_smoke(run_py):
-    """Not in tests.yml today — added here as an extra check so vendored-path mutants
-    (M6) aren't invisible to this harness even though the real CI can't catch them yet."""
+def run_vendored_job(run_py, fixtures_dir, expect_pass):
+    """Mirrors vendored-fixtures / vendored-fixtures-broken-must-fail in tests.yml."""
     with tempfile.TemporaryDirectory() as td:
-        vectors = json.load(open(VECTORS))
-        fixtures_dir = os.path.join(td, "fixtures")
-        os.makedirs(fixtures_dir)
-        # Deliberately correct vendored fixture (mirrors what a real adopter like
-        # vstantch vendorizes byte-identical from us) -> must PASS on an unmutated grader.
-        with open(os.path.join(fixtures_dir, "vendored.json"), "w") as f:
-            json.dump({"positives": vectors["positives"]}, f)
         report = os.path.join(td, "report.json")
         proc = subprocess.run(
             [sys.executable, run_py, "--mode", "verify-vendored",
              "--fixtures-path", fixtures_dir, "--vectors", VECTORS, "--report", report],
             capture_output=True, text=True,
         )
-        return proc.returncode == 0
+        ok = (proc.returncode == 0) if expect_pass else (proc.returncode != 0)
+        return ok
 
 
 def suite_result(run_py):
     own_code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_own.py')}")
     oracle_code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_agentoracle.py')}")
+    uppercase_code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_uppercase.py')}")
     broken_ok = run_broken_job(run_py)
-    vendored_ok = run_vendored_smoke(run_py)
+    crash_code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_crash_after_print.py')}")
+    vendored_good_ok = run_vendored_job(
+        run_py, os.path.join(DOGFOOD, "vendored-fixtures-good"), expect_pass=True)
+    vendored_broken_ok = run_vendored_job(
+        run_py, os.path.join(DOGFOOD, "vendored-fixtures-broken"), expect_pass=False)
     return {
         "own_conformant": own_code == 0,
         "agentoracle_conformant": oracle_code == 0,
+        "uppercase_conformant": uppercase_code == 0,
         "broken_correctly_rejected": broken_ok,
-        "vendored_smoke_passes": vendored_ok,
+        "crash_after_print_correctly_rejected": crash_code != 0,
+        "vendored_good_passes": vendored_good_ok,
+        "vendored_broken_correctly_rejected": vendored_broken_ok,
     }
 
 

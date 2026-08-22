@@ -2,8 +2,11 @@
   "baseline": {
     "own_conformant": true,
     "agentoracle_conformant": true,
+    "uppercase_conformant": true,
     "broken_correctly_rejected": true,
-    "vendored_smoke_passes": true
+    "crash_after_print_correctly_rejected": true,
+    "vendored_good_passes": true,
+    "vendored_broken_correctly_rejected": true
   },
   "mutants": [
     {
@@ -11,12 +14,15 @@
       "desc": "positive-vector compare stops lowercasing before ==, so a conformant impl that emits uppercase hex (spec doesn't forbid it) would wrongly FAIL.",
       "find": "got.lower() == expected.lower()",
       "replace": "got == expected",
-      "status": "SURVIVED",
+      "status": "KILLED",
       "outcome": {
         "own_conformant": true,
         "agentoracle_conformant": true,
+        "uppercase_conformant": false,
         "broken_correctly_rejected": true,
-        "vendored_smoke_passes": true
+        "crash_after_print_correctly_rejected": true,
+        "vendored_good_passes": true,
+        "vendored_broken_correctly_rejected": true
       }
     },
     {
@@ -28,8 +34,11 @@
       "outcome": {
         "own_conformant": false,
         "agentoracle_conformant": false,
+        "uppercase_conformant": false,
         "broken_correctly_rejected": true,
-        "vendored_smoke_passes": true
+        "crash_after_print_correctly_rejected": true,
+        "vendored_good_passes": true,
+        "vendored_broken_correctly_rejected": true
       }
     },
     {
@@ -37,12 +46,15 @@
       "desc": "positive-vector pass condition drops the exit-code gate: an impl that crashes but happens to print the right digest to stdout before crashing would still be graded conformant.",
       "find": "passed = (code == 0) and (got.lower() == expected.lower())",
       "replace": "passed = (got.lower() == expected.lower())",
-      "status": "SURVIVED",
+      "status": "KILLED",
       "outcome": {
         "own_conformant": true,
         "agentoracle_conformant": true,
+        "uppercase_conformant": true,
         "broken_correctly_rejected": true,
-        "vendored_smoke_passes": true
+        "crash_after_print_correctly_rejected": false,
+        "vendored_good_passes": true,
+        "vendored_broken_correctly_rejected": true
       }
     },
     {
@@ -54,8 +66,11 @@
       "outcome": {
         "own_conformant": true,
         "agentoracle_conformant": true,
+        "uppercase_conformant": true,
         "broken_correctly_rejected": false,
-        "vendored_smoke_passes": true
+        "crash_after_print_correctly_rejected": true,
+        "vendored_good_passes": true,
+        "vendored_broken_correctly_rejected": true
       }
     },
     {
@@ -67,8 +82,11 @@
       "outcome": {
         "own_conformant": false,
         "agentoracle_conformant": false,
+        "uppercase_conformant": false,
         "broken_correctly_rejected": true,
-        "vendored_smoke_passes": true
+        "crash_after_print_correctly_rejected": true,
+        "vendored_good_passes": true,
+        "vendored_broken_correctly_rejected": true
       }
     },
     {
@@ -76,12 +94,15 @@
       "desc": "verify-vendored compare stops lowercasing before ==, same class as M1 but on the vendored-fixture path (not exercised by tests.yml at all).",
       "find": "\"passed\": got.lower() == expected.lower()}",
       "replace": "\"passed\": got == expected}",
-      "status": "SURVIVED",
+      "status": "KILLED",
       "outcome": {
         "own_conformant": true,
         "agentoracle_conformant": true,
+        "uppercase_conformant": true,
         "broken_correctly_rejected": true,
-        "vendored_smoke_passes": true
+        "crash_after_print_correctly_rejected": true,
+        "vendored_good_passes": false,
+        "vendored_broken_correctly_rejected": true
       }
     }
   ]

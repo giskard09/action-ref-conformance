@@ -2,7 +2,7 @@
   "positives": [
     {
       "id": "0001-giskard-baseline",
-      "action_ref": "f4ebda732e3c063bdd8547c734e4956f009bbed7f557cb949f7c8033e8c42d1d"
+      "action_ref": "F4EBDA732E3C063BDD8547C734E4956F009BBED7F557CB949F7C8033E8C42D1D"
     },
     {
       "id": "0002-dual-timestamps",
