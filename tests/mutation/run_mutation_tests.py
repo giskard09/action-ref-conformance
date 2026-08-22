@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Mutation testing for src/run.py — the shared grading logic every downstream CI
+(ours and third parties') trusts to tell conformant from non-conformant.
+
+Not line coverage. Each mutant flips one real domain failure the spec affirms
+(case-sensitivity of hex digests, positive vs negative vector logic, exit-code
+handling) into the grader itself, then runs the exact suite tests.yml runs
+(own-implementation, agentoracle-v1-implementation, broken-implementation-must-fail)
+plus a verify-vendored smoke check that tests.yml does NOT currently cover.
+
+KILLED  = some job in the suite now fails/behaves differently -> mutant caught.
+SURVIVED = suite stays green -> the suite has a blind spot at that line.
+
+Curated first set — no blind sweep, no arbitrary text swaps. Each mutant is a
+plausible off-by-one an implementer of this checker could actually make.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+SRC = os.path.join(REPO, "src", "run.py")
+VECTORS = os.path.join(REPO, "vectors", "action-ref-v1-jcs-sha256.json")
+DOGFOOD = os.path.join(REPO, "tests", "dogfood")
+
+MUTANTS = [
+    {
+        "id": "M1-drop-lowercase-positive",
+        "desc": "positive-vector compare stops lowercasing before ==, so a conformant "
+                "impl that emits uppercase hex (spec doesn't forbid it) would wrongly FAIL.",
+        "find": 'got.lower() == expected.lower()',
+        "replace": 'got == expected',
+    },
+    {
+        "id": "M2-invert-positive-passed",
+        "desc": "positive-vector pass condition inverted (== -> !=): a correct impl "
+                "would be graded non-conformant and a wrong one conformant.",
+        "find": 'passed = (code == 0) and (got.lower() == expected.lower())',
+        "replace": 'passed = (code == 0) and (got.lower() != expected.lower())',
+    },
+    {
+        "id": "M3-drop-exitcode-check-positive",
+        "desc": "positive-vector pass condition drops the exit-code gate: an impl that "
+                "crashes but happens to print the right digest to stdout before crashing "
+                "would still be graded conformant.",
+        "find": 'passed = (code == 0) and (got.lower() == expected.lower())',
+        "replace": 'passed = (got.lower() == expected.lower())',
+    },
+    {
+        "id": "M4-invert-negative-reject-gate",
+        "desc": "negative-vector auto-pass-on-reject condition inverted: an impl that "
+                "correctly rejects a malformed/forgeable input (non-zero exit) is now "
+                "graded as failing that vector.",
+        "find": 'if code != 0 or not got:',
+        "replace": 'if code == 0 or not got:',
+    },
+    {
+        "id": "M5-invert-negative-forbidden-check",
+        "desc": "negative-vector forbidden-hash comparison inverted (!= -> ==): an impl "
+                "that silently reproduces the forbidden/forgeable hash (the exact bug "
+                "this vector exists to catch) would be graded conformant.",
+        "find": 'passed = got.lower() != forbidden.lower()',
+        "replace": 'passed = got.lower() == forbidden.lower()',
+    },
+    {
+        "id": "M6-drop-lowercase-vendored",
+        "desc": "verify-vendored compare stops lowercasing before ==, same class as M1 "
+                "but on the vendored-fixture path (not exercised by tests.yml at all).",
+        "find": '"passed": got.lower() == expected.lower()}',
+        "replace": '"passed": got == expected}',
+    },
+]
+
+
+def apply_mutant(mutant, dest_path):
+    with open(SRC) as f:
+        src = f.read()
+    if mutant["find"] not in src:
+        return False, f"anchor text not found in src/run.py: {mutant['find']!r}"
+    mutated = src.replace(mutant["find"], mutant["replace"], 1)
+    with open(dest_path, "w") as f:
+        f.write(mutated)
+    return True, None
+
+
+def run_dogfood_job(run_py, command):
+    """Mirrors one own-implementation / agentoracle-v1-implementation job in tests.yml."""
+    with tempfile.TemporaryDirectory() as td:
+        report = os.path.join(td, "report.json")
+        proc = subprocess.run(
+            [sys.executable, run_py, "--mode", "verify-impl",
+             "--command", command, "--vectors", VECTORS, "--report", report],
+            capture_output=True, text=True,
+        )
+        return proc.returncode
+
+
+def run_broken_job(run_py):
+    """Mirrors broken-implementation-must-fail: asserts the Action step FAILS."""
+    code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_broken.py')}")
+    return code != 0  # True = job assertion holds (broken correctly caught)
+
+
+def run_vendored_smoke(run_py):
+    """Not in tests.yml today — added here as an extra check so vendored-path mutants
+    (M6) aren't invisible to this harness even though the real CI can't catch them yet."""
+    with tempfile.TemporaryDirectory() as td:
+        vectors = json.load(open(VECTORS))
+        fixtures_dir = os.path.join(td, "fixtures")
+        os.makedirs(fixtures_dir)
+        # Deliberately correct vendored fixture (mirrors what a real adopter like
+        # vstantch vendorizes byte-identical from us) -> must PASS on an unmutated grader.
+        with open(os.path.join(fixtures_dir, "vendored.json"), "w") as f:
+            json.dump({"positives": vectors["positives"]}, f)
+        report = os.path.join(td, "report.json")
+        proc = subprocess.run(
+            [sys.executable, run_py, "--mode", "verify-vendored",
+             "--fixtures-path", fixtures_dir, "--vectors", VECTORS, "--report", report],
+            capture_output=True, text=True,
+        )
+        return proc.returncode == 0
+
+
+def suite_result(run_py):
+    own_code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_own.py')}")
+    oracle_code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_agentoracle.py')}")
+    broken_ok = run_broken_job(run_py)
+    vendored_ok = run_vendored_smoke(run_py)
+    return {
+        "own_conformant": own_code == 0,
+        "agentoracle_conformant": oracle_code == 0,
+        "broken_correctly_rejected": broken_ok,
+        "vendored_smoke_passes": vendored_ok,
+    }
+
+
+def main():
+    baseline = suite_result(SRC)
+    print("Baseline (unmutated src/run.py):")
+    print(json.dumps(baseline, indent=2))
+    if not all(baseline.values()):
+        print("::error::baseline suite is not green on unmutated code — fix before mutation testing")
+        sys.exit(2)
+
+    results = []
+    with tempfile.TemporaryDirectory() as td:
+        for m in MUTANTS:
+            dest = os.path.join(td, f"{m['id']}.py")
+            ok, err = apply_mutant(m, dest)
+            if not ok:
+                results.append({**m, "status": "SKIPPED", "reason": err})
+                continue
+            mutated = suite_result(dest)
+            killed = mutated != baseline
+            results.append({**m, "status": "KILLED" if killed else "SURVIVED", "outcome": mutated})
+
+    print("\n=== Mutation results ===")
+    for r in results:
+        print(f"{r['status']:9s} {r['id']:35s} {r['desc'][:70]}")
+
+    killed = sum(1 for r in results if r["status"] == "KILLED")
+    survived = [r for r in results if r["status"] == "SURVIVED"]
+    total = sum(1 for r in results if r["status"] != "SKIPPED")
+    print(f"\n{killed}/{total} mutants killed by the current CI suite (tests.yml).")
+    if survived:
+        print(f"{len(survived)} SURVIVED — real blind spot(s):")
+        for r in survived:
+            print(f"  - {r['id']}: {r['desc']}")
+
+    report_path = os.path.join(HERE, "mutation-report.json")
+    with open(report_path, "w") as f:
+        json.dump({"baseline": baseline, "mutants": results}, f, indent=2)
+    print(f"\nFull report: {report_path}")
+
+
+if __name__ == "__main__":
+    main()
