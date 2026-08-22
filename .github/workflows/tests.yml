@@ -40,3 +40,64 @@ jobs:
             exit 1
           fi
           echo "broken implementation correctly detected as non-conformant"
+
+  vendored-fixtures:
+    # Exercises --mode verify-vendored — the mode a real adopter (vstantch/aps-conformance-suite)
+    # uses today by vendorizing our fixtures byte-identical. Never covered by CI before this job:
+    # a regression here would only surface when an external adopter reported it broken.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          mode: verify-vendored
+          fixtures-path: ${{ github.workspace }}/tests/dogfood/vendored-fixtures-good
+
+  uppercase-hex-implementation:
+    # The spec does not mandate lowercase digest output. Proves the grader normalizes
+    # case before comparing (see tests/mutation/run_mutation_tests.py, M1).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          mode: verify-impl
+          command: python3 ${{ github.workspace }}/tests/dogfood/verify_uppercase.py
+
+  crash-after-print-must-fail:
+    # Correct digest on stdout, then a non-zero exit (simulated crash right after the
+    # write). Proves the grader still requires exit code 0 (see run_mutation_tests.py, M3).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: crash
+        uses: ./
+        continue-on-error: true
+        with:
+          mode: verify-impl
+          command: python3 ${{ github.workspace }}/tests/dogfood/verify_crash_after_print.py
+      - name: assert the crash-after-print implementation was caught
+        run: |
+          if [ "${{ steps.crash.outcome }}" != "failure" ]; then
+            echo "::error::verify_crash_after_print.py should have failed conformance (non-zero exit) but the Action passed it"
+            exit 1
+          fi
+          echo "crash-after-print implementation correctly detected as non-conformant"
+
+  vendored-fixtures-broken-must-fail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: broken-vendored
+        uses: ./
+        continue-on-error: true
+        with:
+          mode: verify-vendored
+          fixtures-path: ${{ github.workspace }}/tests/dogfood/vendored-fixtures-broken
+      - name: assert the drifted vendored fixture was caught
+        run: |
+          if [ "${{ steps.broken-vendored.outcome }}" != "failure" ]; then
+            echo "::error::a vendored fixture with a wrong action_ref should have failed conformance but the Action passed it"
+            exit 1
+          fi
+          echo "drifted vendored fixture correctly detected as non-conformant"
