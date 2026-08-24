@@ -120,6 +120,19 @@ implements the three rules in [`manifest/README.md`](./manifest/README.md). Same
 [jsuich/x402-action-receipt](https://github.com/jsuich/x402-action-receipt)'s conformance set,
 built in reciprocity after running theirs (36/36 PASS, verified independently).
 
+## Portable conformance manifest — v2 (domain-separated)
+
+[`manifest-v2/`](./manifest-v2/) packages the **additive** `action-ref-v2-domain-separated`
+profile in the same one-file-per-vector shape: 3 positives (v1 and v2 digest for the same
+preimage, non-colliding) plus 3 negative vectors that each demonstrate a distinct way the
+cross-protocol collision risk motivating the v1→v2 split (any protocol that independently
+arrives at the same four-field JCS shape and bare SHA-256 produces byte-identical output for
+the same event) can resurface even under a naive "v2": a bare untagged hash passed off as v2,
+a wrong/generic domain tag, and a tag applied after hashing instead of before. v1 is never
+replaced or narrowed — see [`manifest-v2/README.md`](./manifest-v2/README.md) and
+[argentum-core's RFC 002](https://github.com/giskard09/argentum-core/blob/main/docs/rfcs/002-action-ref-v2-domain-separation.md)
+for the full design rationale.
+
 ## License
 
 Apache-2.0. Relicensed from MIT on 2026-07-29 (single-contributor, 0 forks — see commit for details).

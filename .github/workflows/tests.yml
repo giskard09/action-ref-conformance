@@ -84,6 +84,26 @@ jobs:
           fi
           echo "crash-after-print implementation correctly detected as non-conformant"
 
+  manifest-v1-portable:
+    # Runs the portable, language-neutral manifest/ set (../manifest/verify.py) directly —
+    # distinct from the Action's own verify-vendored mode above, which only checks that
+    # positives are present byte-identical in a vendored copy. This job proves the manifest
+    # itself (positives + full 9-vector negative set + reason-code coverage) is self-consistent
+    # on every push, not just when an external adopter runs it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 manifest/verify.py
+
+  manifest-v2-portable:
+    # Same shape as manifest-v1-portable, for the additive action-ref-v2 (domain-separated)
+    # profile — see manifest-v2/README.md and docs/rfcs/002-action-ref-v2-domain-separation.md
+    # in argentum-core for the collision risk the 3 negative vectors demonstrate.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 manifest-v2/verify.py
+
   vendored-fixtures-broken-must-fail:
     runs-on: ubuntu-latest
     steps:
