@@ -16,6 +16,7 @@ plausible off-by-one an implementer of this checker could actually make.
 """
 import json
 import os
+import py_compile
 import re
 import shutil
 import subprocess
@@ -88,6 +89,25 @@ def apply_mutant(mutant, dest_path):
     return True, None
 
 
+def mutant_is_broken(dest_path):
+    """Phase-1 check: does the mutated file even parse/compile?
+
+    A mutant that fails here (SyntaxError from a careless find/replace,
+    e.g. one that injects an unescaped control char into a string
+    literal) never reaches the property it was supposed to violate.
+    Every downstream subprocess call would then die with a
+    SyntaxError/IndentationError traceback and a non-zero exit code
+    indistinguishable, at the outcome-dict level, from a real reject —
+    counting it as KILLED would credit the mutant for exercising a
+    property it never touched. Returns (broken: bool, reason: str|None).
+    """
+    try:
+        py_compile.compile(dest_path, doraise=True, quiet=2)
+    except py_compile.PyCompileError as e:
+        return True, str(e.exc_value)
+    return False, None
+
+
 def run_dogfood_job(run_py, command):
     """Mirrors one own-implementation / agentoracle-v1-implementation job in tests.yml."""
     with tempfile.TemporaryDirectory() as td:
@@ -156,6 +176,10 @@ def main():
             if not ok:
                 results.append({**m, "status": "SKIPPED", "reason": err})
                 continue
+            broken, reason = mutant_is_broken(dest)
+            if broken:
+                results.append({**m, "status": "BROKEN_MUTANT", "reason": reason})
+                continue
             mutated = suite_result(dest)
             killed = mutated != baseline
             results.append({**m, "status": "KILLED" if killed else "SURVIVED", "outcome": mutated})
@@ -166,8 +190,13 @@ def main():
 
     killed = sum(1 for r in results if r["status"] == "KILLED")
     survived = [r for r in results if r["status"] == "SURVIVED"]
-    total = sum(1 for r in results if r["status"] != "SKIPPED")
+    broken = [r for r in results if r["status"] == "BROKEN_MUTANT"]
+    total = sum(1 for r in results if r["status"] not in ("SKIPPED", "BROKEN_MUTANT"))
     print(f"\n{killed}/{total} mutants killed by the current CI suite (tests.yml).")
+    if broken:
+        print(f"{len(broken)} BROKEN_MUTANT — never reached the property, excluded from the ratio:")
+        for r in broken:
+            print(f"  - {r['id']}: {r['reason']}")
     if survived:
         print(f"{len(survived)} SURVIVED — real blind spot(s):")
         for r in survived:
