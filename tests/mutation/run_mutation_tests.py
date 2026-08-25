@@ -89,8 +89,12 @@ def apply_mutant(mutant, dest_path):
     return True, None
 
 
-def mutant_is_broken(dest_path):
-    """Phase-1 check: does the mutated file even parse/compile?
+VACUOUS_PARSE = "VACUOUS-parse"
+VACUOUS_COLLECT = "VACUOUS-collect"
+
+
+def mutant_is_vacuous_parse(dest_path):
+    """Phase 1: does the mutated file even parse/compile?
 
     A mutant that fails here (SyntaxError from a careless find/replace,
     e.g. one that injects an unescaped control char into a string
@@ -99,7 +103,7 @@ def mutant_is_broken(dest_path):
     SyntaxError/IndentationError traceback and a non-zero exit code
     indistinguishable, at the outcome-dict level, from a real reject —
     counting it as KILLED would credit the mutant for exercising a
-    property it never touched. Returns (broken: bool, reason: str|None).
+    property it never touched. Returns (vacuous: bool, reason: str|None).
     """
     try:
         py_compile.compile(dest_path, doraise=True, quiet=2)
@@ -108,48 +112,78 @@ def mutant_is_broken(dest_path):
     return False, None
 
 
+def _run_report(run_py, mode_args, report):
+    """Runs run_py, returns (returncode, crashed). crashed=True means the process died with an
+    unhandled traceback before ever writing a well-formed report — the run.py equivalent of a
+    pytest collection/setup error, not a controlled reject via sys.exit().
+
+    Distinguishing crash from controlled reject matters because a mutant that raises early (e.g.
+    a NameError from a careless find/replace landing on the wrong reference) makes every job fail
+    identically for a reason that has nothing to do with the property the mutant targets. Scoring
+    that as KILLED would credit it for exercising a check it never reached — same shape of bug as
+    the py_compile-only gap, one runtime layer later.
+    """
+    proc = subprocess.run(
+        [sys.executable, run_py] + mode_args + ["--report", report],
+        capture_output=True, text=True,
+    )
+    if "Traceback (most recent call last)" in proc.stderr:
+        return proc.returncode, True
+    if not os.path.exists(report):
+        return proc.returncode, True
+    try:
+        with open(report) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return proc.returncode, True
+    if "passed" not in data:
+        return proc.returncode, True
+    return proc.returncode, False
+
+
 def run_dogfood_job(run_py, command):
     """Mirrors one own-implementation / agentoracle-v1-implementation job in tests.yml."""
     with tempfile.TemporaryDirectory() as td:
         report = os.path.join(td, "report.json")
-        proc = subprocess.run(
-            [sys.executable, run_py, "--mode", "verify-impl",
-             "--command", command, "--vectors", VECTORS, "--report", report],
-            capture_output=True, text=True,
+        return _run_report(
+            run_py,
+            ["--mode", "verify-impl", "--command", command, "--vectors", VECTORS],
+            report,
         )
-        return proc.returncode
 
 
 def run_broken_job(run_py):
     """Mirrors broken-implementation-must-fail: asserts the Action step FAILS."""
-    code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_broken.py')}")
-    return code != 0  # True = job assertion holds (broken correctly caught)
+    code, crashed = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_broken.py')}")
+    return (code != 0), crashed  # True = job assertion holds (broken correctly caught)
 
 
 def run_vendored_job(run_py, fixtures_dir, expect_pass):
     """Mirrors vendored-fixtures / vendored-fixtures-broken-must-fail in tests.yml."""
     with tempfile.TemporaryDirectory() as td:
         report = os.path.join(td, "report.json")
-        proc = subprocess.run(
-            [sys.executable, run_py, "--mode", "verify-vendored",
-             "--fixtures-path", fixtures_dir, "--vectors", VECTORS, "--report", report],
-            capture_output=True, text=True,
+        code, crashed = _run_report(
+            run_py,
+            ["--mode", "verify-vendored", "--fixtures-path", fixtures_dir, "--vectors", VECTORS],
+            report,
         )
-        ok = (proc.returncode == 0) if expect_pass else (proc.returncode != 0)
-        return ok
+        ok = (code == 0) if expect_pass else (code != 0)
+        return ok, crashed
 
 
 def suite_result(run_py):
-    own_code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_own.py')}")
-    oracle_code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_agentoracle.py')}")
-    uppercase_code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_uppercase.py')}")
-    broken_ok = run_broken_job(run_py)
-    crash_code = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_crash_after_print.py')}")
-    vendored_good_ok = run_vendored_job(
+    own_code, own_crash = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_own.py')}")
+    oracle_code, oracle_crash = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_agentoracle.py')}")
+    uppercase_code, uppercase_crash = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_uppercase.py')}")
+    broken_ok, broken_crash = run_broken_job(run_py)
+    crash_code, crash_after_print_crash = run_dogfood_job(run_py, f"python3 {os.path.join(DOGFOOD, 'verify_crash_after_print.py')}")
+    vendored_good_ok, vendored_good_crash = run_vendored_job(
         run_py, os.path.join(DOGFOOD, "vendored-fixtures-good"), expect_pass=True)
-    vendored_broken_ok = run_vendored_job(
+    vendored_broken_ok, vendored_broken_crash = run_vendored_job(
         run_py, os.path.join(DOGFOOD, "vendored-fixtures-broken"), expect_pass=False)
-    return {
+    crashed = any([own_crash, oracle_crash, uppercase_crash, broken_crash,
+                   crash_after_print_crash, vendored_good_crash, vendored_broken_crash])
+    outcome = {
         "own_conformant": own_code == 0,
         "agentoracle_conformant": oracle_code == 0,
         "uppercase_conformant": uppercase_code == 0,
@@ -158,13 +192,14 @@ def suite_result(run_py):
         "vendored_good_passes": vendored_good_ok,
         "vendored_broken_correctly_rejected": vendored_broken_ok,
     }
+    return outcome, crashed
 
 
 def main():
-    baseline = suite_result(SRC)
+    baseline, baseline_crashed = suite_result(SRC)
     print("Baseline (unmutated src/run.py):")
     print(json.dumps(baseline, indent=2))
-    if not all(baseline.values()):
+    if baseline_crashed or not all(baseline.values()):
         print("::error::baseline suite is not green on unmutated code — fix before mutation testing")
         sys.exit(2)
 
@@ -174,28 +209,42 @@ def main():
             dest = os.path.join(td, f"{m['id']}.py")
             ok, err = apply_mutant(m, dest)
             if not ok:
-                results.append({**m, "status": "SKIPPED", "reason": err})
+                results.append({**m, "status": "NOT_APPLIED", "reason": err})
                 continue
-            broken, reason = mutant_is_broken(dest)
-            if broken:
-                results.append({**m, "status": "BROKEN_MUTANT", "reason": reason})
+            vacuous, reason = mutant_is_vacuous_parse(dest)
+            if vacuous:
+                results.append({**m, "status": VACUOUS_PARSE, "reason": reason})
                 continue
-            mutated = suite_result(dest)
+            mutated, crashed = suite_result(dest)
+            if crashed:
+                results.append({
+                    **m, "status": VACUOUS_COLLECT,
+                    "reason": "mutated run.py died with an unhandled traceback before "
+                              "producing a well-formed report in at least one job — never "
+                              "reached the property under test in a controlled way",
+                    "outcome": mutated,
+                })
+                continue
             killed = mutated != baseline
             results.append({**m, "status": "KILLED" if killed else "SURVIVED", "outcome": mutated})
 
     print("\n=== Mutation results ===")
     for r in results:
-        print(f"{r['status']:9s} {r['id']:35s} {r['desc'][:70]}")
+        print(f"{r['status']:15s} {r['id']:35s} {r['desc'][:70]}")
 
     killed = sum(1 for r in results if r["status"] == "KILLED")
     survived = [r for r in results if r["status"] == "SURVIVED"]
-    broken = [r for r in results if r["status"] == "BROKEN_MUTANT"]
-    total = sum(1 for r in results if r["status"] not in ("SKIPPED", "BROKEN_MUTANT"))
+    vacuous = [r for r in results if r["status"] in (VACUOUS_PARSE, VACUOUS_COLLECT)]
+    not_applied = [r for r in results if r["status"] == "NOT_APPLIED"]
+    total = sum(1 for r in results if r["status"] in ("KILLED", "SURVIVED"))
     print(f"\n{killed}/{total} mutants killed by the current CI suite (tests.yml).")
-    if broken:
-        print(f"{len(broken)} BROKEN_MUTANT — never reached the property, excluded from the ratio:")
-        for r in broken:
+    if vacuous:
+        print(f"{len(vacuous)} VACUOUS — never reached the property, excluded from the ratio:")
+        for r in vacuous:
+            print(f"  - {r['id']} [{r['status']}]: {r['reason']}")
+    if not_applied:
+        print(f"{len(not_applied)} NOT_APPLIED — anchor text missing, excluded from the ratio:")
+        for r in not_applied:
             print(f"  - {r['id']}: {r['reason']}")
     if survived:
         print(f"{len(survived)} SURVIVED — real blind spot(s):")
