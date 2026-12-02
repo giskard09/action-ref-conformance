@@ -54,12 +54,24 @@ vectors:
 Where `my_action_ref.py` reads one JSON object from stdin and prints the digest:
 
 ```python
-import sys, json, hashlib
+import sys, json, hashlib, re
 
 preimage = json.load(sys.stdin)
+
+# Fail closed: the timestamp must be an RFC 3339 UTC string with exactly 3 fractional
+# digits. A JSON integer (epoch-ms) or any other form is refused, never coerced or hashed
+# as received -- that is what neg-b01 checks.
+ts = preimage.get("timestamp")
+if not (isinstance(ts, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", ts)):
+    sys.exit(1)
+
 canonical = json.dumps(preimage, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
 print(hashlib.sha256(canonical.encode()).hexdigest())
 ```
+
+This is a minimal skeleton, not a complete implementation of the profile: it covers the
+timestamp grammar and the key order the 8 vectors exercise. It does not check the other
+domain rules in the spec (for example non-ASCII values or an empty `scope`).
 
 ### `verify-vendored`
 
