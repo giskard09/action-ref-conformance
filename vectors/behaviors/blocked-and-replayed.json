@@ -1,0 +1,231 @@
+{
+  "profile": "action-ref-v1-jcs-sha256",
+  "hash_algo": "sha256",
+  "preimage_format": "jcs-rfc8785-v1",
+  "frozen": false,
+  "note": "Cases for blocked and replayed actions. They sit next to the frozen v1 set, not in it: the Action does not run this file. The derivation is the same, action_ref = SHA-256(JCS(preimage)), and `canonical` is the JCS string that was hashed.",
+  "not_established": "An action_ref names an attempted action. No digest shows that an action was blocked, executed or prevented from running twice. `declared_outcome` is the producer's statement, which in use is carried in its signed receipt.",
+  "cases": [
+    {
+      "id": "refund_executed_within_mandate",
+      "description": "A refund inside the mandate, executed. The ordinary case the others are read against.",
+      "declared_outcome": "executed",
+      "preimage": {
+        "action_type": "refund",
+        "agent_id": "trustmere-demo-agent",
+        "scope": "ORD-1001",
+        "timestamp": "2026-11-27T17:21:40.000Z"
+      },
+      "canonical": "{\"action_type\":\"refund\",\"agent_id\":\"trustmere-demo-agent\",\"scope\":\"ORD-1001\",\"timestamp\":\"2026-11-27T17:21:40.000Z\"}",
+      "action_ref": "1c8ce2bdf7b74309b2c57158c25d2ef5a906eba9679e500236ce75b61c007f18",
+      "spec": {
+        "document": "https://github.com/giskard09/argentum-core/blob/action-ref-v1.0/docs/spec/action-ref.md",
+        "tag": "action-ref-v1.0",
+        "commit": "9b66f9d7d5e77f3fac77f023b8f8cde441e4982f"
+      },
+      "producer": {
+        "implementation": "trustmere",
+        "author": "arian-gogani"
+      },
+      "runs": [
+        {
+          "by": "zambodotdev",
+          "role": "independent",
+          "date": "2026-11-30",
+          "url": "https://github.com/x402-foundation/x402/issues/2332#issuecomment-7280891521",
+          "note": "Converted the first submission (integer timestamp_ms) to this shape and recomputed."
+        },
+        {
+          "by": "arian-gogani",
+          "role": "author",
+          "date": "2026-11-30",
+          "url": "https://github.com/giskard09/action-ref-conformance/issues/1#issuecomment-7285066931"
+        },
+        {
+          "by": "giskard09",
+          "role": "committer",
+          "date": "2026-11-30",
+          "url": "https://github.com/giskard09/action-ref-conformance/issues/1#issuecomment-7286527034",
+          "note": "Recomputed from the bytes published in the author's run."
+        }
+      ]
+    },
+    {
+      "id": "refund_blocked_over_cap",
+      "description": "A refund over the mandate's cap, blocked before execution. The attempt has an action_ref of its own, derived like any other, so the record of a refusal can be recomputed later.",
+      "declared_outcome": "blocked",
+      "preimage": {
+        "action_type": "refund",
+        "agent_id": "trustmere-demo-agent",
+        "scope": "ORD-1042",
+        "timestamp": "2026-11-27T17:23:20.000Z"
+      },
+      "canonical": "{\"action_type\":\"refund\",\"agent_id\":\"trustmere-demo-agent\",\"scope\":\"ORD-1042\",\"timestamp\":\"2026-11-27T17:23:20.000Z\"}",
+      "action_ref": "eb923585db1f1c12b5c1627d8d7d32d936e4b27e618036ef990ea4d3e157a963",
+      "spec": {
+        "document": "https://github.com/giskard09/argentum-core/blob/action-ref-v1.0/docs/spec/action-ref.md",
+        "tag": "action-ref-v1.0",
+        "commit": "9b66f9d7d5e77f3fac77f023b8f8cde441e4982f"
+      },
+      "producer": {
+        "implementation": "trustmere",
+        "author": "arian-gogani"
+      },
+      "runs": [
+        {
+          "by": "zambodotdev",
+          "role": "independent",
+          "date": "2026-11-30",
+          "url": "https://github.com/x402-foundation/x402/issues/2332#issuecomment-7280891521",
+          "note": "Converted the first submission (integer timestamp_ms) to this shape and recomputed."
+        },
+        {
+          "by": "arian-gogani",
+          "role": "author",
+          "date": "2026-11-30",
+          "url": "https://github.com/giskard09/action-ref-conformance/issues/1#issuecomment-7285066931"
+        },
+        {
+          "by": "giskard09",
+          "role": "committer",
+          "date": "2026-11-30",
+          "url": "https://github.com/giskard09/action-ref-conformance/issues/1#issuecomment-7286527034",
+          "note": "Recomputed from the bytes published in the author's run."
+        }
+      ]
+    },
+    {
+      "id": "refund_executed_under_one_shot_approval",
+      "description": "A refund for the same order, executed under a signed approval that is good for one use.",
+      "declared_outcome": "executed",
+      "preimage": {
+        "action_type": "refund",
+        "agent_id": "trustmere-demo-agent",
+        "scope": "ORD-1042",
+        "timestamp": "2026-11-27T17:25:00.000Z"
+      },
+      "canonical": "{\"action_type\":\"refund\",\"agent_id\":\"trustmere-demo-agent\",\"scope\":\"ORD-1042\",\"timestamp\":\"2026-11-27T17:25:00.000Z\"}",
+      "action_ref": "7efc39779914ea5df3c1d5201f8a5427b857516763c92d0419ed5b24b8f7f244",
+      "spec": {
+        "document": "https://github.com/giskard09/argentum-core/blob/action-ref-v1.0/docs/spec/action-ref.md",
+        "tag": "action-ref-v1.0",
+        "commit": "9b66f9d7d5e77f3fac77f023b8f8cde441e4982f"
+      },
+      "producer": {
+        "implementation": "trustmere",
+        "author": "arian-gogani"
+      },
+      "runs": [
+        {
+          "by": "zambodotdev",
+          "role": "independent",
+          "date": "2026-11-30",
+          "url": "https://github.com/x402-foundation/x402/issues/2332#issuecomment-7280891521",
+          "note": "Converted the first submission (integer timestamp_ms) to this shape and recomputed."
+        },
+        {
+          "by": "arian-gogani",
+          "role": "author",
+          "date": "2026-11-30",
+          "url": "https://github.com/giskard09/action-ref-conformance/issues/1#issuecomment-7285066931"
+        },
+        {
+          "by": "giskard09",
+          "role": "committer",
+          "date": "2026-11-30",
+          "url": "https://github.com/giskard09/action-ref-conformance/issues/1#issuecomment-7286527034",
+          "note": "Recomputed from the bytes published in the author's run."
+        }
+      ]
+    },
+    {
+      "id": "refund_duplicate_replay_blocked",
+      "description": "The same approval presented again, blocked before execution. Only the timestamp differs from the executed attempt, so the two attempts have different action_refs and the blocked one keeps its own record.",
+      "declared_outcome": "blocked",
+      "replay_of": "refund_executed_under_one_shot_approval",
+      "preimage": {
+        "action_type": "refund",
+        "agent_id": "trustmere-demo-agent",
+        "scope": "ORD-1042",
+        "timestamp": "2026-11-27T17:26:40.000Z"
+      },
+      "canonical": "{\"action_type\":\"refund\",\"agent_id\":\"trustmere-demo-agent\",\"scope\":\"ORD-1042\",\"timestamp\":\"2026-11-27T17:26:40.000Z\"}",
+      "action_ref": "aa4f2bb9ec62fb7e990619318132430dbef6809339fae2319ad0fb1dc1f1ef95",
+      "spec": {
+        "document": "https://github.com/giskard09/argentum-core/blob/action-ref-v1.0/docs/spec/action-ref.md",
+        "tag": "action-ref-v1.0",
+        "commit": "9b66f9d7d5e77f3fac77f023b8f8cde441e4982f"
+      },
+      "producer": {
+        "implementation": "trustmere",
+        "author": "arian-gogani"
+      },
+      "runs": [
+        {
+          "by": "zambodotdev",
+          "role": "independent",
+          "date": "2026-11-30",
+          "url": "https://github.com/x402-foundation/x402/issues/2332#issuecomment-7280891521",
+          "note": "Converted the first submission (integer timestamp_ms) to this shape and recomputed."
+        },
+        {
+          "by": "arian-gogani",
+          "role": "author",
+          "date": "2026-11-30",
+          "url": "https://github.com/giskard09/action-ref-conformance/issues/1#issuecomment-7285066931"
+        },
+        {
+          "by": "giskard09",
+          "role": "committer",
+          "date": "2026-11-30",
+          "url": "https://github.com/giskard09/action-ref-conformance/issues/1#issuecomment-7286527034",
+          "note": "Recomputed from the bytes published in the author's run."
+        }
+      ]
+    },
+    {
+      "id": "forbidden_surface_blocked",
+      "description": "An action type the mandate does not allow at all, blocked before execution.",
+      "declared_outcome": "blocked",
+      "preimage": {
+        "action_type": "wire_transfer",
+        "agent_id": "trustmere-demo-agent",
+        "scope": "ACCT-9",
+        "timestamp": "2026-11-27T17:28:20.000Z"
+      },
+      "canonical": "{\"action_type\":\"wire_transfer\",\"agent_id\":\"trustmere-demo-agent\",\"scope\":\"ACCT-9\",\"timestamp\":\"2026-11-27T17:28:20.000Z\"}",
+      "action_ref": "d2eb8a4d935263973bd425da53563c4afc26b7a766387541537eeccb9bbe3386",
+      "spec": {
+        "document": "https://github.com/giskard09/argentum-core/blob/action-ref-v1.0/docs/spec/action-ref.md",
+        "tag": "action-ref-v1.0",
+        "commit": "9b66f9d7d5e77f3fac77f023b8f8cde441e4982f"
+      },
+      "producer": {
+        "implementation": "trustmere",
+        "author": "arian-gogani"
+      },
+      "runs": [
+        {
+          "by": "zambodotdev",
+          "role": "independent",
+          "date": "2026-11-30",
+          "url": "https://github.com/x402-foundation/x402/issues/2332#issuecomment-7280891521",
+          "note": "Converted the first submission (integer timestamp_ms) to this shape and recomputed."
+        },
+        {
+          "by": "arian-gogani",
+          "role": "author",
+          "date": "2026-11-30",
+          "url": "https://github.com/giskard09/action-ref-conformance/issues/1#issuecomment-7285066931"
+        },
+        {
+          "by": "giskard09",
+          "role": "committer",
+          "date": "2026-11-30",
+          "url": "https://github.com/giskard09/action-ref-conformance/issues/1#issuecomment-7286527034",
+          "note": "Recomputed from the bytes published in the author's run."
+        }
+      ]
+    }
+  ]
+}
